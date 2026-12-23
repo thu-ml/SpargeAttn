@@ -1,6 +1,9 @@
 #include <ATen/cuda/CUDAContext.h>
+#include <c10/cuda/CUDAException.h>
+#include <c10/cuda/CUDAStream.h>
 #include <torch/extension.h>
 
+#include <c10/cuda/CUDAGuard.h>
 #include "../pytorch_extensions_utils.cuh"
 #include "../reduction_utils.cuh"
 #include "../numeric_conversion.cuh"
@@ -197,6 +200,8 @@ void transpose_pad_permute_cuda(
 {
   CHECK_CUDA(input);
   CHECK_CUDA(output);
+  check_same_device(input, output);
+  const c10::cuda::CUDAGuard device_guard(input.device());
 
   CHECK_LASTDIM_CONTIGUOUS(input);
   CHECK_CONTIGUOUS(output);
@@ -255,13 +260,15 @@ void transpose_pad_permute_cuda(
 
       dim3 block(CTA_SIZE * (HEAD_DIM / 8));
 
-      TransposePadPermuteKernel<HEAD_DIM, CTA_SIZE, true, c_type><<<grid, block>>>(
+      const cudaStream_t stream = c10::cuda::getCurrentCUDAStream().stream();
+      TransposePadPermuteKernel<HEAD_DIM, CTA_SIZE, true, c_type><<<grid, block, 0, stream>>>(
         reinterpret_cast<c_type*>(input.data_ptr()),
         reinterpret_cast<c_type*>(output.data_ptr()),
         num_tokens,
         stride_bz_input, stride_seq_input, stride_h_input,
         stride_bz_output, stride_d_output, stride_h_output
       );
+      C10_CUDA_KERNEL_LAUNCH_CHECK();
     });
   });
 }
@@ -277,6 +284,8 @@ void scale_fuse_quant_cuda(
   CHECK_CUDA(input);
   CHECK_CUDA(output);
   CHECK_CUDA(scale);
+  check_same_device(input, output, scale);
+  const c10::cuda::CUDAGuard device_guard(input.device());
 
   // CHECK_DTYPE(output, at::ScalarType::Char);
   CHECK_DTYPE(scale, at::ScalarType::Float);
@@ -328,7 +337,8 @@ void scale_fuse_quant_cuda(
   auto input_dtype = input.scalar_type();
 
   DISPATCH_PYTORCH_DTYPE_TO_CTYPE_FP16(input_dtype, c_type, {
-    MeanScaleKernel<128, false, c_type><<<grid, block>>>(
+    const cudaStream_t stream = c10::cuda::getCurrentCUDAStream().stream();
+    MeanScaleKernel<128, false, c_type><<<grid, block, 0, stream>>>(
       reinterpret_cast<c_type*>(input.data_ptr()),
       reinterpret_cast<int8_t*>(output.data_ptr()),
       nullptr,
@@ -340,5 +350,6 @@ void scale_fuse_quant_cuda(
       0, 0,
       scale.stride(0), scale.stride(1)
     );
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
   });
 }

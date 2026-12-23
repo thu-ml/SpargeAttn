@@ -20,6 +20,12 @@
 #include <sstream>
 #include <stdexcept>
 
+template <typename... Tensors>
+inline void check_same_device(const torch::Tensor& first, const Tensors&... rest) {
+  TORCH_CHECK(((rest.device() == first.device()) && ...),
+              "All tensors must be on the same CUDA device");
+}
+
 #define div_ceil(M, N) (((M) + (N)-1) / (N))
 
 #define CHECK_CUDA(x) \

@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <c10/cuda/CUDAGuard.h>
 #include "../pytorch_extensions_utils.cuh"
 #include "decl.cuh"
 
@@ -38,6 +39,9 @@ void qk_int8_sv_f16_accum_f16_block_sparse_attn_inst_buf(torch::Tensor query,
   CHECK_CUDA(valid_block_num);
   CHECK_CUDA(query_scale);
   CHECK_CUDA(key_scale);
+  check_same_device(query, key, value, output, lut, valid_block_num,
+                    query_scale, key_scale);
+  const c10::cuda::CUDAGuard device_guard(query.device());
 
   CHECK_CONTIGUOUS(query);
   CHECK_CONTIGUOUS(key);
@@ -209,6 +213,9 @@ torch::Tensor qk_int8_sv_f16_accum_f16_block_sparse_attn_inst_buf_with_pv_thresh
   CHECK_CUDA(pv_threshold);
   CHECK_CUDA(query_scale);
   CHECK_CUDA(key_scale);
+  check_same_device(query, key, value, output, lut, valid_block_num, pv_threshold,
+                    query_scale, key_scale);
+  const c10::cuda::CUDAGuard device_guard(query.device());
 
   CHECK_CONTIGUOUS(query);
   CHECK_CONTIGUOUS(key);

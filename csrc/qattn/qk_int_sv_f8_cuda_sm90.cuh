@@ -19,6 +19,8 @@
 #include <cuda_bf16.h>
 #include <cuda_fp8.h>
 #include <cassert>
+#include <c10/cuda/CUDAStream.h>
+#include <c10/cuda/CUDAException.h>
 
 #include "../wgmma.cuh"
 #include "../math.cuh"
@@ -800,12 +802,13 @@ void SpargeAttentionSM90Dispatched(
 
   auto* kernel = qk_int8_sv_f8_attn_kernel<CTA_Q, CTA_K, NUM_THREADS, head_dim, static_cast<QuantGranularity>(qk_quant_gran), static_cast<QuantGranularity>(qk_quant_gran), static_cast<PVThresholdMode>(pv_threashold_mode), DTypeOut, mask_mode, fuse_v_scale, return_pv_count>;
   size_t sMemSize = CTA_Q * head_dim * sizeof(int8_t) + CTA_K * head_dim * sizeof(int8_t) + CTA_K * head_dim * sizeof(int8_t);
-  cudaFuncSetAttribute(
+  C10_CUDA_CHECK(cudaFuncSetAttribute(
       kernel,
-      cudaFuncAttributeMaxDynamicSharedMemorySize, sMemSize);
+      cudaFuncAttributeMaxDynamicSharedMemorySize, sMemSize));
   
   dim3 grid(div_ceil(qo_len, CTA_Q), num_qo_heads, batch_size);
-  kernel<<<grid, NUM_THREADS, sMemSize>>>(
+  const cudaStream_t stream = c10::cuda::getCurrentCUDAStream().stream();
+  kernel<<<grid, NUM_THREADS, sMemSize, stream>>>(
     tma_map_Q,
     tma_map_K,
     tma_map_V,
@@ -819,4 +822,5 @@ void SpargeAttentionSM90Dispatched(
     PV_Threshold,
     stride_bz_o, stride_h_o, stride_seq_o,
     qo_len, kv_len, num_qo_heads / num_kv_heads, sm_scale);
+  C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
