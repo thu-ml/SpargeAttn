@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <c10/cuda/CUDAGuard.h>
 #include "../pytorch_extensions_utils.cuh"
 #include "decl.cuh"
 
@@ -40,6 +41,9 @@ void qk_int8_sv_f8_accum_f32_block_sparse_attn_inst_buf_fuse_v_scale(torch::Tens
   CHECK_CUDA(query_scale);
   CHECK_CUDA(key_scale);
   CHECK_CUDA(value_scale);
+  check_same_device(query, key, value, output, lut, valid_block_num,
+                    query_scale, key_scale, value_scale);
+  const c10::cuda::CUDAGuard device_guard(query.device());
 
   CHECK_LASTDIM_CONTIGUOUS(query);
   CHECK_LASTDIM_CONTIGUOUS(key);
@@ -220,6 +224,9 @@ torch::Tensor qk_int8_sv_f8_accum_f32_block_sparse_attn_inst_buf_fuse_v_scale_wi
   CHECK_CUDA(query_scale);
   CHECK_CUDA(key_scale);
   CHECK_CUDA(value_scale);
+  check_same_device(query, key, value, output, lut, valid_block_num, pv_threshold,
+                    query_scale, key_scale, value_scale);
+  const c10::cuda::CUDAGuard device_guard(query.device());
 
   CHECK_LASTDIM_CONTIGUOUS(query);
   CHECK_LASTDIM_CONTIGUOUS(key);
@@ -415,6 +422,9 @@ torch::Tensor qk_int8_sv_f8_accum_f16_block_sparse_attn_inst_buf_fuse_v_scale_wi
   CHECK_CUDA(query_scale);
   CHECK_CUDA(key_scale);
   CHECK_CUDA(value_scale);
+  check_same_device(query, key, value, output, lut, valid_block_num, pv_threshold,
+                    query_scale, key_scale, value_scale);
+  const c10::cuda::CUDAGuard device_guard(query.device());
 
   CHECK_LASTDIM_CONTIGUOUS(query);
   CHECK_LASTDIM_CONTIGUOUS(key);

@@ -17,6 +17,8 @@
 #pragma once
 #include <cuda_fp16.h>
 #include <cuda_pipeline_primitives.h>
+#include <c10/cuda/CUDAStream.h>
+#include <c10/cuda/CUDAException.h>
 
 #include "../cp_async.cuh"
 #include "../mma.cuh"
@@ -772,12 +774,13 @@ void SpargeAttentionSM89Dispatched(
   size_t smem_max = std::max(CTA_Q * head_dim * sizeof(int8_t) + CTA_K * head_dim * sizeof(int8_t) + CTA_K * head_dim * sizeof(int8_t), CTA_Q * head_dim * sizeof(half));
   auto kernel_func = qk_int_sv_f8_block_sparse_attn_kernel<CTA_Q, CTA_K, WARP_Q, WARP_K, head_dim, DataType::kInt8, static_cast<QuantGranularity>(qk_quant_gran), static_cast<QuantGranularity>(qk_quant_gran), DTypePVAccum, use_inst_buffer, use_pv_fp16_accu, static_cast<PVThresholdMode>(pv_threashold_mode), DTypeOut, ComputeUnit::kCudaCore, mask_mode, fuse_v_scale, return_pv_count>;
 
-  cudaFuncSetAttribute(kernel_func, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_max);
+  C10_CUDA_CHECK(cudaFuncSetAttribute(kernel_func, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_max));
 
   dim3 grid(div_ceil(qo_len, CTA_Q), num_qo_heads, batch_size);
   dim3 block(32, (CTA_Q / WARP_Q) * (CTA_K / WARP_K));
 
-  kernel_func<<<grid, block, smem_max>>>(
+  const cudaStream_t stream = c10::cuda::getCurrentCUDAStream().stream();
+  kernel_func<<<grid, block, smem_max, stream>>>(
     Q, 
     K,
     reinterpret_cast<int8_t*>(V), // legacy
@@ -797,4 +800,5 @@ void SpargeAttentionSM89Dispatched(
     stride_bz_v, stride_h_v, stride_d_v,
     stride_bz_o, stride_seq_o, stride_h_o,
     sm_scale);
+  C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
