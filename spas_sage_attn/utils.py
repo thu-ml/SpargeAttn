@@ -178,7 +178,7 @@ def triton_bmm_pool_sim_simmean_fuse_quant(
     block_offset = b * H * N * D + h * N * D + nb * BS * D
     xmask = (nb*BS + tl.arange(0, BS)[:, None]) < N
     x_ptrs = x_ptr + block_offset + tl.arange(0, BS)[:, None] * D + tl.arange(0, D)[None, :]
-    x = tl.load(x_ptrs, mask = xmask)
+    x = tl.load(x_ptrs, mask=xmask, other=0.0)
     BS_ = BS if (N - nb*BS) >= BS else (N - nb*BS)
 
     if fuse_mean:
@@ -192,7 +192,8 @@ def triton_bmm_pool_sim_simmean_fuse_quant(
 
     pool = (tl.sum(x_fp32, axis=0) / BS_)
     x_norm = tl.sqrt(tl.sum(x_fp32 * x_fp32, axis=1, keep_dims=True))
-    x = (x / x_norm).to(tl.float16)  # norm at D dim
+    # Keep zero rows (including padding) at zero in the Gram matrix.
+    x = (x_fp32 / tl.where(x_norm == 0, 1.0, x_norm)).to(tl.float16)
     
     grams = tl.dot(x, tl.trans(x))
     sum_value = tl.sum(grams).to(tl.float32)
@@ -221,14 +222,15 @@ def triton_bmm_pool_sim_simmean(x_ptr, pool_ptr, sim_ptr, simthreshd1, N: tl.con
     block_offset = b * H * N * D + h * N * D + nb * BS * D
     xmask = (nb*BS + tl.arange(0, BS)[:, None]) < N
     x_ptrs = x_ptr + block_offset + tl.arange(0, BS)[:, None] * D + tl.arange(0, D)[None, :]
-    x = tl.load(x_ptrs, mask = xmask)
+    x = tl.load(x_ptrs, mask=xmask, other=0.0)
     BS_ = BS if (N - nb*BS) >= BS else (N - nb*BS)
 
     cur_h1 = tl.load(simthreshd1 + h)
     x_fp32 = x.to(tl.float32)
     pool = (tl.sum(x_fp32, axis=0) / BS_)
     x_norm = tl.sqrt(tl.sum(x_fp32 * x_fp32, axis=1, keep_dims=True))
-    x = (x / x_norm).to(tl.float16)  # norm at D dim
+    # Keep zero rows (including padding) at zero in the Gram matrix.
+    x = (x_fp32 / tl.where(x_norm == 0, 1.0, x_norm)).to(tl.float16)
     
     grams = tl.dot(x, tl.trans(x))
     sum_value = tl.sum(grams).to(tl.float32)
